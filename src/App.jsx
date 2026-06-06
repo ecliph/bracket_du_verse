@@ -1,8 +1,8 @@
 import { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Undo2, Shuffle, Trophy, Home, Sparkles, Instagram } from 'lucide-react';
+import { Undo2, Shuffle, Trophy, Home, Sparkles, Instagram, Dices } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { tournament1, tournament2, getImagePath, getParticipantData } from './data/tournaments';
+import { getTournamentParticipants, getImagePath } from './data/tournaments';
 import './index.css';
 
 function App() {
@@ -15,9 +15,9 @@ function App() {
     const [winner, setWinner] = useState(null);
 
     // Initialize tournament
-    const startTournament = (tournamentNumber) => {
-        const data = tournamentNumber === 1 ? tournament1 : tournament2;
-        setSelectedTournament(tournamentNumber);
+    const startTournament = (tournamentId) => {
+        const data = getTournamentParticipants(tournamentId);
+        setSelectedTournament(tournamentId);
         setParticipants(data);
         setCurrentRound(data);
         setCurrentMatchIndex(0);
@@ -43,16 +43,16 @@ function App() {
     }, [currentRound, currentMatchIndex]);
 
     // Handle vote with proper state batching
-    const handleVote = (winnerName) => {
+    const handleVote = (winnerParticipant) => {
         if (!currentMatch) return;
 
-        const loserName = currentMatch[0] === winnerName ? currentMatch[1] : currentMatch[0];
+        const loserParticipant = currentMatch[0].id === winnerParticipant.id ? currentMatch[1] : currentMatch[0];
         const roundNumber = Math.ceil(Math.log2(participants.length)) - Math.ceil(Math.log2(currentRound.length)) + 1;
 
         // Create new match record
         const newMatch = {
-            winner: winnerName,
-            loser: loserName,
+            winner: winnerParticipant,
+            loser: loserParticipant,
             round: roundNumber
         };
 
@@ -143,6 +143,14 @@ function App() {
     const totalRounds = Math.ceil(Math.log2(participants.length));
     const totalMatchesInRound = Math.floor(currentRound.length / 2);
 
+    // Tournament cards configuration
+    const tournamentCards = [
+        { id: 1, title: "TOURNOI 1", subtitle: "128 Participantes", type: "fixed", color: "text-cyber-purple", borderHover: "hover:border-cyber-purple" },
+        { id: 2, title: "TOURNOI 2", subtitle: "128 Participantes", type: "fixed", color: "text-cyber-pink", borderHover: "hover:border-cyber-pink" },
+        { id: 3, title: "TOURNOI 3", subtitle: "128 Participantes", type: "fixed", color: "text-cyber-blue", borderHover: "hover:border-cyber-blue" },
+        { id: "random", title: "MODE ALÉATOIRE", subtitle: "128 participantes mélangées", type: "random", color: "text-yellow-400", borderHover: "hover:border-yellow-400" }
+    ];
+
     // Home Screen
     if (!selectedTournament) {
         return (
@@ -150,7 +158,7 @@ function App() {
                 <motion.div
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="text-center"
+                    className="text-center w-full max-w-5xl"
                 >
                     <motion.h1
                         className="text-7xl font-bold mb-4 bg-gradient-to-r from-cyber-purple via-cyber-pink to-cyber-blue bg-clip-text text-transparent"
@@ -164,28 +172,24 @@ function App() {
                     </motion.h1>
                     <p className="text-2xl text-gray-400 mb-12">Choisissez votre tournoi</p>
 
-                    <div className="flex gap-8 justify-center">
-                        <motion.button
-                            whileHover={{ scale: 1.05 }}
-                            whileTap={{ scale: 0.95 }}
-                            onClick={() => startTournament(1)}
-                            className="glass-card neon-border p-12 w-80 hover:bg-white/10 transition-all"
-                        >
-                            <Trophy className="w-16 h-16 mx-auto mb-4 text-cyber-purple" />
-                            <h2 className="text-3xl font-bold mb-2">TOURNOI 1</h2>
-                            <p className="text-gray-400">128 Participantes</p>
-                        </motion.button>
-
-                        <motion.button
-                            whileHover={{ scale: 1.05 }}
-                            whileTap={{ scale: 0.95 }}
-                            onClick={() => startTournament(2)}
-                            className="glass-card neon-border p-12 w-80 hover:bg-white/10 transition-all"
-                        >
-                            <Trophy className="w-16 h-16 mx-auto mb-4 text-cyber-pink" />
-                            <h2 className="text-3xl font-bold mb-2">TOURNOI 2</h2>
-                            <p className="text-gray-400">128 Participantes</p>
-                        </motion.button>
+                    <div className="flex flex-wrap gap-8 justify-center">
+                        {tournamentCards.map(card => (
+                            <motion.button
+                                key={card.id}
+                                whileHover={{ scale: 1.05 }}
+                                whileTap={{ scale: 0.95 }}
+                                onClick={() => startTournament(card.id)}
+                                className={`glass-card neon-border p-10 w-80 hover:bg-white/10 transition-all ${card.borderHover}`}
+                            >
+                                {card.type === "random" ? (
+                                    <Dices className={`w-16 h-16 mx-auto mb-4 ${card.color}`} />
+                                ) : (
+                                    <Trophy className={`w-16 h-16 mx-auto mb-4 ${card.color}`} />
+                                )}
+                                <h2 className="text-3xl font-bold mb-2">{card.title}</h2>
+                                <p className="text-gray-400">{card.subtitle}</p>
+                            </motion.button>
+                        ))}
                     </div>
                 </motion.div>
             </div>
@@ -194,8 +198,6 @@ function App() {
 
     // Winner Screen
     if (winner) {
-        const winnerData = getParticipantData(winner, selectedTournament);
-
         return (
             <div className="min-h-screen flex items-center justify-center p-8">
                 <motion.div
@@ -218,21 +220,26 @@ function App() {
                         initial={{ y: 20, opacity: 0 }}
                         animate={{ y: 0, opacity: 1 }}
                         transition={{ delay: 0.3 }}
-                        className="glass-card neon-border p-8 mb-8"
+                        className="glass-card neon-border p-8 mb-8 relative inline-block"
                     >
+                        {selectedTournament === "random" && (
+                            <div className="absolute top-4 right-4 bg-white/20 backdrop-blur-md px-3 py-1 rounded-full text-xs font-bold border border-white/30 z-10">
+                                B{winner.sourceBracket}
+                            </div>
+                        )}
                         <img
-                            src={getImagePath(winner, selectedTournament)}
-                            alt={winner}
+                            src={getImagePath(winner)}
+                            alt={winner.name}
                             className="w-64 h-64 object-cover rounded-2xl mx-auto mb-4 border-4 border-yellow-400 animate-glow"
                             onError={(e) => {
                                 e.target.style.display = 'none';
                             }}
                         />
-                        <h2 className="text-4xl font-bold text-yellow-400 mb-4">{winner}</h2>
+                        <h2 className="text-4xl font-bold text-yellow-400 mb-4">{winner.name}</h2>
 
-                        {winnerData.link && (
+                        {winner.link && (
                             <a
-                                href={winnerData.link}
+                                href={winner.link}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-purple-600 to-pink-600 rounded-xl hover:from-pink-600 hover:to-purple-600 transition-all transform hover:scale-105"
@@ -247,12 +254,12 @@ function App() {
                         initial={{ y: 20, opacity: 0 }}
                         animate={{ y: 0, opacity: 1 }}
                         transition={{ delay: 0.6 }}
-                        className="glass-card p-6 mb-8"
+                        className="glass-card p-6 mb-8 text-left"
                     >
-                        <h3 className="text-2xl font-bold mb-4 text-cyber-purple">Historique des Matchs</h3>
-                        <div className="max-h-96 overflow-y-auto">
+                        <h3 className="text-2xl font-bold mb-4 text-cyber-purple text-center">Historique des Matchs</h3>
+                        <div className="max-h-96 overflow-y-auto pr-2">
                             <table className="w-full text-left">
-                                <thead className="sticky top-0 bg-cyber-dark">
+                                <thead className="sticky top-0 bg-[#0f172a] shadow-md z-10">
                                     <tr className="border-b border-cyber-purple/30">
                                         <th className="p-3">Round</th>
                                         <th className="p-3">Gagnante</th>
@@ -263,8 +270,14 @@ function App() {
                                     {matchHistory.map((match, i) => (
                                         <tr key={i} className="border-b border-white/5 hover:bg-white/5">
                                             <td className="p-3 text-cyber-purple font-bold">R{match.round}</td>
-                                            <td className="p-3 text-green-400">{match.winner}</td>
-                                            <td className="p-3 text-red-400">{match.loser}</td>
+                                            <td className="p-3 text-green-400 font-medium">
+                                                {match.winner.name}
+                                                {selectedTournament === "random" && <span className="ml-2 text-xs text-white/50">(B{match.winner.sourceBracket})</span>}
+                                            </td>
+                                            <td className="p-3 text-red-400 line-through opacity-70">
+                                                {match.loser.name}
+                                                {selectedTournament === "random" && <span className="ml-2 text-xs text-white/50">(B{match.loser.sourceBracket})</span>}
+                                            </td>
                                         </tr>
                                     ))}
                                 </tbody>
@@ -278,7 +291,7 @@ function App() {
                             Retour à l'accueil
                         </button>
                         <button onClick={() => startTournament(selectedTournament)} className="btn-cyber flex items-center gap-2">
-                            <Trophy className="w-5 h-5" />
+                            <Shuffle className="w-5 h-5" />
                             Recommencer
                         </button>
                     </div>
@@ -288,21 +301,26 @@ function App() {
     }
 
     // Tournament Screen
+    const titleText = selectedTournament === "random" ? "MODE ALÉATOIRE" : `TOURNOI ${selectedTournament}`;
+
     return (
         <div className="min-h-screen p-8">
             {/* Header */}
             <div className="max-w-6xl mx-auto mb-8">
-                <div className="flex justify-between items-center mb-6">
+                <div className="flex flex-wrap gap-4 justify-between items-center mb-6">
                     <div>
-                        <h1 className="text-4xl font-bold bg-gradient-to-r from-cyber-purple to-cyber-pink bg-clip-text text-transparent">
-                            TOURNOI {selectedTournament}
+                        <h1 className="text-4xl font-bold bg-gradient-to-r from-cyber-purple to-cyber-pink bg-clip-text text-transparent uppercase">
+                            {titleText}
                         </h1>
+                        {selectedTournament === "random" && (
+                            <p className="text-sm text-yellow-400 mt-1 font-semibold">Participants mélangés depuis les brackets 1, 2 et 3</p>
+                        )}
                         <p className="text-gray-400 mt-2">
                             Round {roundNumber}/{totalRounds} • Match {currentMatchIndex + 1}/{totalMatchesInRound}
                         </p>
                     </div>
 
-                    <div className="flex gap-4">
+                    <div className="flex flex-wrap gap-4">
                         <button
                             onClick={undo}
                             disabled={history.length === 0}
@@ -358,48 +376,51 @@ function App() {
                         transition={{ duration: 0.3 }}
                         className="max-w-6xl mx-auto"
                     >
-                        <div className="grid grid-cols-2 gap-8">
-                            {currentMatch.map((participant, idx) => {
-                                const participantData = getParticipantData(participant, selectedTournament);
-
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                            {currentMatch.map((participant) => {
                                 return (
                                     <motion.div
-                                        key={`${participant}-${idx}`}
+                                        key={participant.id}
                                         whileHover={{ scale: 1.02, y: -5 }}
-                                        className="glass-card neon-border p-8 rounded-3xl hover:bg-white/10 transition-all group"
+                                        className="glass-card neon-border p-8 rounded-3xl hover:bg-white/10 transition-all group relative"
                                     >
+                                        {selectedTournament === "random" && (
+                                            <div className="absolute top-4 right-4 bg-black/50 backdrop-blur-md px-3 py-1 rounded-full text-xs font-bold border border-white/20 z-10 pointer-events-none">
+                                                Bracket {participant.sourceBracket}
+                                            </div>
+                                        )}
                                         <button
                                             onClick={() => handleVote(participant)}
-                                            className="w-full"
+                                            className="w-full relative"
                                         >
-                                            <div className="relative overflow-hidden rounded-2xl mb-6">
+                                            <div className="relative overflow-hidden rounded-2xl mb-6 bg-black/20 aspect-square">
                                                 <img
-                                                    src={getImagePath(participant, selectedTournament)}
-                                                    alt={participant}
-                                                    className="w-full h-96 object-cover group-hover:scale-110 transition-transform duration-500"
+                                                    src={getImagePath(participant)}
+                                                    alt={participant.name}
+                                                    className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
                                                     onError={(e) => {
                                                         e.target.style.display = 'none';
                                                     }}
                                                 />
-                                                <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
+                                                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
                                             </div>
 
                                             <h3 className="text-3xl font-bold text-center group-hover:text-cyber-purple transition-colors mb-4">
-                                                {participant}
+                                                {participant.name}
                                             </h3>
                                         </button>
 
                                         {/* Social Link Button */}
-                                        {participantData.link && (
+                                        {participant.link && (
                                             <a
-                                                href={participantData.link}
+                                                href={participant.link}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
                                                 onClick={(e) => e.stopPropagation()}
                                                 className="flex items-center justify-center gap-2 w-full px-4 py-3 bg-gradient-to-r from-purple-600 to-pink-600 rounded-xl hover:from-pink-600 hover:to-purple-600 transition-all transform hover:scale-105 text-sm font-semibold"
                                             >
                                                 <Instagram className="w-4 h-4" />
-                                                {participantData.link.includes('instagram') ? 'Instagram' : 'TikTok'}
+                                                {participant.link.includes('instagram') ? 'Instagram' : (participant.link.includes('tiktok') ? 'TikTok' : 'Profil')}
                                             </a>
                                         )}
                                     </motion.div>
@@ -408,7 +429,7 @@ function App() {
                         </div>
 
                         <div className="text-center mt-8">
-                            <p className="text-2xl font-bold text-gray-400">VS</p>
+                            <p className="text-3xl font-bold text-gray-400 italic opacity-50">VS</p>
                         </div>
                     </motion.div>
                 </AnimatePresence>
